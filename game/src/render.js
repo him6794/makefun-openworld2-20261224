@@ -205,6 +205,96 @@ export function createRenderer(canvas) {
   // time (no stored particle array), so the same run always looks the same
   // and the screenshot helpers stay deterministic. Particles wrap across
   // the screen; alpha and size come from ATMOSPHERE in config.js.
+  // Edge objective arrow: when the current objective (nearest revealed
+  // untaken shrine, or the Beacon Tower once all relics are held) is off
+  // screen, draw a pulsing arrow at the screen edge in its direction with
+  // the remaining distance, so the player always knows where to head.
+  // On-screen objectives get no arrow (drawShrine / drawLandmark already
+  // label them), keeping the frame uncluttered when the goal is in view.
+  function drawObjectiveArrow(state, camX, camY) {
+    let target = null;
+    let label = '';
+    for (const shrine of state.shrines) {
+      if (shrine.taken || !shrine.revealed) continue;
+      const d = Math.hypot(shrine.x - state.player.x, shrine.y - state.player.y);
+      if (!target || d < target.distance) target = { x: shrine.x, y: shrine.y, distance: d, name: shrine.name };
+    }
+    if (!target) {
+      const beacon = state.landmarks.find((lm) => lm.kind === 'beacon');
+      if (!beacon) return;
+      target = { x: beacon.x, y: beacon.y, distance: Math.hypot(beacon.x - state.player.x, beacon.y - state.player.y), name: beacon.name };
+      label = 'RETURN';
+    }
+    const sx = target.x - camX;
+    const sy = target.y - camY;
+    if (sx > -40 && sx < VIEW.width + 40 && sy > -40 && sy < VIEW.height + 40) return; // on screen already
+    const angle = Math.atan2(target.y - state.player.y, target.x - state.player.x);
+    const margin = 56;
+    const cx = VIEW.width / 2;
+    const cy = VIEW.height / 2;
+    // Clamp the arrow position to a rectangle inset by the margin, along
+    // the ray from the screen centre toward the objective.
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    let scale = Infinity;
+    if (cos > 1e-6) scale = Math.min(scale, (VIEW.width / 2 - margin) / cos);
+    if (cos < -1e-6) scale = Math.min(scale, (-VIEW.width / 2 + margin) / cos);
+    if (sin > 1e-6) scale = Math.min(scale, (VIEW.height / 2 - margin) / sin);
+    if (sin < -1e-6) scale = Math.min(scale, (-VIEW.height / 2 + margin) / sin);
+    if (!Number.isFinite(scale)) return;
+    const ax = cx + cos * scale;
+    const ay = cy + sin * scale;
+    const pulse = 0.6 + 0.4 * Math.sin(state.elapsed * 4);
+    ctx.save();
+    ctx.globalAlpha = 0.65 + 0.35 * pulse;
+    ctx.translate(ax, ay);
+    ctx.rotate(angle);
+    ctx.fillStyle = label ? PALETTE.beacon : PALETTE.shrine;
+    ctx.beginPath();
+    ctx.moveTo(22, 0);
+    ctx.lineTo(-14, -12);
+    ctx.lineTo(-6, 0);
+    ctx.lineTo(-14, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = 0.9;
+    ctx.font = `bold 13px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = PALETTE.text;
+    const caption = `${label ? label + ' — ' : ''}${target.name} · ${Math.round(target.distance)}m`;
+    const labelY = ay > VIEW.height / 2 ? ay - 34 : ay + 18;
+    ctx.fillText(caption, ax, labelY);
+    ctx.restore();
+  }
+
+  // Landmark labels: name every landmark currently in view with its
+  // distance from the player, so roads and ruins read as a route network
+  // instead of anonymous icons. Shrines are labelled by drawShrine when
+  // revealed; this covers the fixed landmarks (Beacon, Mine, Chapel,
+  // Ferry, Watchtower) that anchor the world.
+  function drawLandmarkLabels(state, camX, camY) {
+    for (const lm of state.landmarks) {
+      const x = lm.x - camX;
+      const y = lm.y - camY;
+      if (x < -120 || y < -60 || x > VIEW.width + 120 || y > VIEW.height + 60) continue;
+      const distance = Math.round(Math.hypot(lm.x - state.player.x, lm.y - state.player.y));
+      const caption = `${lm.name} · ${distance}m`;
+      ctx.save();
+      ctx.font = `bold 13px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      const width = ctx.measureText(caption).width + 12;
+      ctx.fillStyle = 'rgba(10,12,16,0.65)';
+      ctx.fillRect(x - width / 2, y - 34, width, 18);
+      ctx.fillStyle = lm.kind === 'beacon' ? PALETTE.beacon : PALETTE.landmark;
+      ctx.fillText(caption, x, y - 18);
+      ctx.restore();
+    }
+  }
+
   function drawAshfall(state) {
     const cfg = ATMOSPHERE;
     const count = cfg.ashMaxParticles;
@@ -292,6 +382,10 @@ export function createRenderer(canvas) {
     const camY = Math.max(0, Math.min(WORLD.size - VIEW.height, state.player.y - VIEW.height / 2));
     drawTerrain(state, camX, camY);
     drawEntities(state, camX, camY);
+    if (screen === SCREEN_PLAY || screen === SCREEN_PAUSED) {
+      drawLandmarkLabels(state, camX, camY);
+      drawObjectiveArrow(state, camX, camY);
+    }
     if (screen === SCREEN_TITLE) {
       drawPanel('ASHFALL FRONTIER', [
         'A 6000x6000 open world ash-covered and dangerous.',

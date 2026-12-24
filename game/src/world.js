@@ -310,6 +310,34 @@ export function createWorld(random) {
     };
   }
 
+  // Structured expedition guide: one object describing what the player
+  // should do next, in terms the HUD (and a future text mode) can render
+  // without re-deriving the rules. Phases, in order: find a revealed
+  // shrine, ask NPCs for a rumour when none is revealed, return every
+  // relic to the Beacon, then survive the escape. Each phase carries the
+  // target position and a human sentence, so callers never guess.
+  function expeditionGuide() {
+    if (state.won) return { phase: 'won', target: null, text: 'Frontier saved. Thank you for playing.' };
+    if (state.over) return { phase: 'over', target: null, text: 'Lost to the ash. Set out again when ready.' };
+    if (state.escaping) {
+      return { phase: 'escape', target: null, text: `Survive ${Math.ceil(state.escapeLeft)}s — outrun the hound pack!` };
+    }
+    if (state.relics >= GAME.relicCount) {
+      return { phase: 'return', target: { x: beacon.x, y: beacon.y }, distance: Math.round(distanceToBeacon(state.player.x, state.player.y)), text: 'All relics held. Return to the Beacon Tower and press E.' };
+    }
+    const revealed = nearestUntakenShrine();
+    if (revealed && revealed.revealed) {
+      return { phase: 'shrine', target: { x: revealed.x, y: revealed.y }, distance: Math.round(revealed.distance), text: `A revealed shrine lies ${compassWord(revealed.bearing)} (${Math.round(revealed.distance)}m). Follow the road.` };
+    }
+    const nearestNpc = state.npcs
+      .map((npc) => ({ ...npc, distance: Math.hypot(npc.x - state.player.x, npc.y - state.player.y) }))
+      .sort((a, b) => a.distance - b.distance)[0];
+    if (nearestNpc) {
+      return { phase: 'rumour', target: { x: nearestNpc.x, y: nearestNpc.y }, distance: Math.round(nearestNpc.distance), text: `No shrine revealed yet. Talk to ${nearestNpc.name} (${Math.round(nearestNpc.distance)}m) for a rumour.` };
+    }
+    return { phase: 'explore', target: null, text: 'Explore the roads. Landmarks and NPCs reveal shrines.' };
+  }
+
   reset();
-  return { state, reset, step, teleport, winNow, tileAt, isBlocked, beacon, landmarks, shrines, distanceToBeacon, nearestLandmark, nearestUntakenShrine, rumourFor, worldSummary };
+  return { state, reset, step, teleport, winNow, tileAt, isBlocked, beacon, landmarks, shrines, distanceToBeacon, nearestLandmark, nearestUntakenShrine, rumourFor, worldSummary, expeditionGuide };
 }
