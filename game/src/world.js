@@ -2,7 +2,7 @@
 // terrain tiles, roads joining landmarks, 3 relic shrines, NPC rumours, a cart,
 // roaming ash hounds and an escape timer. step(dt, vec, flags) advances one
 // fixed step; vec is {x, y} in -1..1 (diagonal normalised), flags is a bit mask.
-import { WORLD, TILE, PLAYER, CART, GAME } from './config.js';
+import { WORLD, TILE, PLAYER, CART, GAME, ATMOSPHERE, compassWord } from './config.js';
 
 export const FLAG_RUN = 1;
 export const FLAG_INTERACT = 2;
@@ -256,6 +256,60 @@ export function createWorld(random) {
   const teleport = (x, y) => { state.player.x = x; state.player.y = y; if (state.player.onCart) { state.cart.x = x; state.cart.y = y; } };
   const winNow = () => { state.won = true; state.relics = GAME.relicCount; for (const s of state.shrines) s.taken = true; };
 
+  // --- Post-open helpers: guidance queries the HUD and NPC rumours use ---
+  // Distance from a point to the Beacon Tower (the return objective).
+  const distanceToBeacon = (x, y) => Math.hypot(beacon.x - x, beacon.y - y);
+  // Nearest landmark (tower, shrine, road junction) to a point, with its
+  // bearing, so rumours and the objective cue can name a real place instead
+  // of a bare coordinate.
+  function nearestLandmark(x, y) {
+    let best = null;
+    for (const landmark of landmarks) {
+      const d = Math.hypot(landmark.x - x, landmark.y - y);
+      if (!best || d < best.distance) best = { ...landmark, distance: d, bearing: Math.atan2(landmark.y - y, landmark.x - x) };
+    }
+    return best;
+  }
+  // Nearest untaken shrine to the player, or null when all relics are held.
+  // The HUD uses it to decide whether a direction cue is worth showing.
+  function nearestUntakenShrine() {
+    let best = null;
+    for (const shrine of shrines) {
+      if (shrine.taken) continue;
+      const d = Math.hypot(shrine.x - state.player.x, shrine.y - state.player.y);
+      if (!best || d < best.distance) best = { ...shrine, distance: d, bearing: Math.atan2(shrine.y - state.player.y, shrine.x - state.player.x) };
+    }
+    return best;
+  }
+  // Rumour text for an NPC at (npcX, npcY): names a direction only when the
+  // player is close enough to the nearest unrevealed relic (see
+  // ATMOSPHERE.rumourDirectionRadius); otherwise it stays deliberately vague,
+  // so talking to NPCs rewards travel instead of giving the map away.
+  function rumourFor(npcX, npcY) {
+    const target = nearestUntakenShrine();
+    if (!target) return 'You have every relic, friend. The Beacon waits.';
+    if (target.distance <= ATMOSPHERE.rumourDirectionRadius) {
+      return `I saw a shrine ${compassWord(target.bearing)} of here, not far. Follow the road.`;
+    }
+    return ATMOSPHERE.rumourVagueText;
+  }
+  // One-line world summary for debugging and for the win screen: how far
+  // the player has travelled, what fraction of the map is visited, and what
+  // remains. Purely read-only; never mutates state.
+  function worldSummary() {
+    let visited = 0;
+    for (let i = 0; i < state.visited.length; i++) if (state.visited[i]) visited++;
+    return {
+      relics: state.relics,
+      relicCount: GAME.relicCount,
+      distance: Math.round(state.distance),
+      elapsedSeconds: Math.floor(state.elapsed),
+      visitedFraction: visited / state.visited.length,
+      distanceToBeacon: Math.round(distanceToBeacon(state.player.x, state.player.y)),
+      nearestShrineDistance: nearestUntakenShrine()?.distance ?? 0,
+    };
+  }
+
   reset();
-  return { state, reset, step, teleport, winNow, tileAt, isBlocked, beacon, landmarks, shrines };
+  return { state, reset, step, teleport, winNow, tileAt, isBlocked, beacon, landmarks, shrines, distanceToBeacon, nearestLandmark, nearestUntakenShrine, rumourFor, worldSummary };
 }

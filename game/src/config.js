@@ -47,3 +47,44 @@ export const PALETTE = {
 };
 export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 export const BEST_KEY = 'ashfall-frontier.best';
+
+// Ambient atmosphere tuning (post-open addition): a slow ashfall drift that
+// sells the "Ashfall" setting without hiding terrain. Kept in config so the
+// renderer and the world agree on rates and the values can be tuned in one
+// place. Particles are purely visual; they never affect gameplay state.
+export const ATMOSPHERE = {
+  // Ash particles: cap and spawn rate per second on a 1280x720 canvas.
+  ashMaxParticles: 90,
+  ashSpawnPerSecond: 22,
+  ashDriftX: -14, // px/s horizontal drift (wind from the east)
+  ashDriftY: 26, // px/s fall speed
+  ashMaxLifeSeconds: 9,
+  ashSizeMin: 1,
+  ashSizeMax: 3,
+  ashAlphaMin: 0.12,
+  ashAlphaMax: 0.4,
+  // Low-HP / all-relics vignette pulse (see render.js drawHud): the pulse
+  // frequency in radians per game-second and the border thickness.
+  vignettePulseRate: 4,
+  vignetteBorderWidth: 6,
+  vignetteAlphaMin: 0.35,
+  vignetteAlphaMax: 0.8,
+  // Hound pack pressure: how close a hound must be before its warning bark
+  // (a short on-screen cue) shows, so the player reads danger before contact.
+  houndWarningRange: 220,
+  houndWarningText: 'Hounds closing in — run, or mount the cart.',
+  // Rumour quality: NPC rumours name a cardinal direction only when the
+  // player is inside this radius of the rumoured relic; farther away the
+  // rumour stays vague ("somewhere in the ash"), rewarding travel.
+  rumourDirectionRadius: 1200,
+  rumourVagueText: 'Somewhere in the ash, friend. The roads know more than I do.',
+};
+
+// Direction words for rumours, shared by world.js (which picks the word from
+// the bearing) and render.js (which shows it). Kept here so both files agree
+// on the compass vocabulary instead of duplicating string literals.
+export const COMPASS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
+export function compassWord(angleRadians) {
+  const sector = Math.floor((((angleRadians % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4) + 0.5) % 8;
+  return COMPASS[sector];
+}

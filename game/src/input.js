@@ -3,6 +3,7 @@
 export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
 export const ACTION_INTERACT = 4;
+export const ACTION_HELP = 8; // H toggles the controls help (see main.js)
 
 const KEYS = {
   ArrowLeft: 'x', KeyA: 'x', ArrowRight: 'x', KeyD: 'x',
@@ -20,6 +21,7 @@ export function createInput(target) {
     if (['Space', 'Enter'].includes(event.code)) { if (!event.repeat) actions |= ACTION_CONFIRM; }
     else if (['KeyP', 'Escape'].includes(event.code)) { if (!event.repeat) actions |= ACTION_PAUSE; }
     else if (['KeyE', 'KeyF'].includes(event.code)) { if (!event.repeat) actions |= ACTION_INTERACT; }
+    else if (event.code === 'KeyH') { if (!event.repeat) actions |= ACTION_HELP; }
     else return;
     event.preventDefault();
   });

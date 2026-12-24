@@ -4,7 +4,7 @@
 import { BEST_KEY, STEP } from './config.js';
 import { createRandom } from './random.js';
 import { createWorld, EVENT_WIN, EVENT_OVER } from './world.js';
-import { ACTION_CONFIRM, ACTION_PAUSE, ACTION_INTERACT, createInput } from './input.js';
+import { ACTION_CONFIRM, ACTION_PAUSE, ACTION_INTERACT, ACTION_HELP, createInput } from './input.js';
 import { createRenderer, SCREEN_PLAY, SCREEN_PAUSED, SCREEN_TITLE, SCREEN_WIN, SCREEN_OVER } from './render.js';
 import { stageShot } from './shots.js';
 
@@ -62,10 +62,21 @@ function runGame() {
     if (win && (!best || world.state.distance > best.distance)) { best = { distance: world.state.distance, elapsed: world.state.elapsed }; saveBest(); }
     announce(win ? 'Frontier saved!' : 'Lost to the ash.');
   }
+  // Controls help (H): pause the run and announce the full control set
+  // through the live region, so keyboard-only and screen-reader players can
+  // re-learn the game without leaving the world. H again resumes play.
+  const HELP_TEXT = 'Controls: WASD / arrows move, Shift run, E or F interact / mount or dismount the cart, P or Esc pause, H help, Space or click confirm. Find 3 relic shrines, return them to the Beacon Tower, then survive the hound pack for 20 seconds.';
+  let helpVisible = false;
   let frameActions = 0;
   function handleActions() {
     frameActions = input.takeActions();
     const actions = frameActions;
+    if (actions & ACTION_HELP && screen === SCREEN_PLAY) {
+      helpVisible = !helpVisible;
+      if (helpVisible) { screen = SCREEN_PAUSED; announce(HELP_TEXT); }
+      else { screen = SCREEN_PLAY; announce('Playing.'); }
+      return;
+    }
     if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_WIN || screen === SCREEN_OVER)) startGame();
     else if (actions & ACTION_PAUSE && screen === SCREEN_PLAY) { screen = SCREEN_PAUSED; announce('Paused.'); }
     else if (actions & (ACTION_PAUSE | ACTION_CONFIRM) && screen === SCREEN_PAUSED) { screen = SCREEN_PLAY; announce('Playing.'); }

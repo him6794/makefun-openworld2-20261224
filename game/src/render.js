@@ -1,7 +1,7 @@
 // Drawing only: world state + screen in, pixels out. Camera follows the player
 // into the 6000x6000 world; only visible tiles are drawn. Minimap is a cached
 // fog-of-war render, refreshed only when new tiles are visited.
-import { VIEW, WORLD, TILE, PALETTE, FONT, GAME } from './config.js';
+import { VIEW, WORLD, TILE, PALETTE, FONT, GAME, ATMOSPHERE } from './config.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -201,6 +201,44 @@ export function createRenderer(canvas) {
     text(label, x + w + 8, y + 13, 14, PALETTE.text, 'left');
   }
 
+  // Ambient ashfall: drifting particles derived purely from game elapsed
+  // time (no stored particle array), so the same run always looks the same
+  // and the screenshot helpers stay deterministic. Particles wrap across
+  // the screen; alpha and size come from ATMOSPHERE in config.js.
+  function drawAshfall(state) {
+    const cfg = ATMOSPHERE;
+    const count = cfg.ashMaxParticles;
+    const elapsed = state.elapsed;
+    ctx.save();
+    for (let i = 0; i < count; i++) {
+      const seedHash = tileHash(i * 7919 + 13, i * 104729 + 7);
+      const life = cfg.ashMaxLifeSeconds;
+      const age = ((elapsed * cfg.ashSpawnPerSecond + seedHash * life) % life) / life;
+      const x = (((seedHash * VIEW.width + cfg.ashDriftX * elapsed) % VIEW.width) + VIEW.width) % VIEW.width;
+      const y = (((seedHash * 977 + cfg.ashDriftY * elapsed * (0.6 + seedHash * 0.8)) % VIEW.height) + VIEW.height) % VIEW.height;
+      const size = cfg.ashSizeMin + seedHash * (cfg.ashSizeMax - cfg.ashSizeMin);
+      const alpha = cfg.ashAlphaMin + (1 - age) * (cfg.ashAlphaMax - cfg.ashAlphaMin);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#e8dcc0';
+      ctx.fillRect(x, y, size, size);
+    }
+    ctx.restore();
+  }
+
+  // Hound warning cue: when a hound is close but not yet on the player, show
+  // a short amber line under the HUD so danger is readable before contact.
+  // Returns true when a cue was drawn (the caller may suppress duplicates).
+  function drawHoundWarning(state) {
+    if (!state.hounds) return false;
+    let nearest = Infinity;
+    for (const hound of state.hounds) {
+      nearest = Math.min(nearest, Math.hypot(hound.x - state.player.x, hound.y - state.player.y));
+    }
+    if (nearest > ATMOSPHERE.houndWarningRange || nearest < 24) return false;
+    text(ATMOSPHERE.houndWarningText, 24, 128, 13, PALETTE.beacon, 'left', 'top');
+    return true;
+  }
+
   function drawHud(state) {
     // Pulsing objective/danger vignette: red while HP is low, beacon-gold once
     // all relics are held (return to the Beacon Tower). Uses game elapsed
@@ -227,6 +265,8 @@ export function createRenderer(canvas) {
       text(state.message, VIEW.width / 2, VIEW.height - 47, 16, PALETTE.text, 'center', 'alphabetic');
     }
     text(`Time ${Math.floor(state.elapsed / 60)}:${String(Math.floor(state.elapsed % 60)).padStart(2, '0')}  Distance ${Math.round(state.distance)}m`, 16, VIEW.height - 14, 13, PALETTE.muted, 'left', 'alphabetic');
+    drawAshfall(state);
+    drawHoundWarning(state);
     drawMinimap(state);
   }
 

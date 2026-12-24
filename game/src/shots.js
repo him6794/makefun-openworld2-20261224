@@ -57,3 +57,33 @@ export function stageShot(name, world) {
   for (let i = 0; i < 5; i++) world.step(STEP, { x: 0, y: 0 }, 0);
   return { screen: SCREEN_TITLE, best: null };
 }
+
+// Staging metadata for the screenshot helpers: what each ?shot scene is
+// meant to show, so a maker (or a future automated capture) can verify at a
+// glance that the frame actually contains its subject before saving it.
+export function describeShot(name) {
+  switch (name) {
+    case 'play':
+      return { screen: 'play', expect: ['player on foot or cart', 'minimap with fog of war', 'HUD with relic progress'], seedSensitive: true };
+    case 'start':
+      return { screen: 'title', expect: ['title panel over the live world', 'controls listed'], seedSensitive: false };
+    case 'end':
+      return { screen: 'win', expect: ['win panel', 'hound pack near the Beacon'], seedSensitive: true };
+    default:
+      return { screen: 'unknown', expect: [], seedSensitive: false };
+  }
+}
+
+// Whether a staged scene is worth saving: the play scene must show the
+// player moving through terrain (visited tiles beyond the spawn area) and
+// the end scene must be a real win. Guards against capturing a blank frame
+// if the drive loop stalled before any world was explored.
+export function shotLooksGood(name, world) {
+  if (name === 'play') {
+    let visited = 0;
+    for (let i = 0; i < world.state.visited.length; i++) if (world.state.visited[i]) visited++;
+    return visited > 40;
+  }
+  if (name === 'end') return world.state.won === true;
+  return true;
+}
